@@ -18,6 +18,8 @@ cp Info.plist "$APP/Contents/Info.plist"
 # assets/icon-1024.png → AppIcon.icns
 ICONSET=build/AppIcon.iconset
 mkdir -p "$ICONSET" "$APP/Contents/Resources"
+cp LICENSE "$APP/Contents/Resources/"
+cp -R en.lproj tr.lproj de.lproj "$APP/Contents/Resources/"
 for s in 16 32 128 256 512; do
   sips -z $s $s assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   sips -z $((s * 2)) $((s * 2)) assets/icon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
