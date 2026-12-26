@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   site: 'https://iphone-audio.productdevbook.com',
+  build: { format: 'preserve' },
+  trailingSlash: 'always',
   i18n: {
     defaultLocale: 'en',
     locales: ['en', 'tr', 'de'],
@@ -11,6 +13,7 @@ export default defineConfig({
   },
   integrations: [
     sitemap({
+      filter: (page) => !/\/thanks\/?$/.test(page),
       i18n: { defaultLocale: 'en', locales: { en: 'en', tr: 'tr', de: 'de' } },
     }),
   ],

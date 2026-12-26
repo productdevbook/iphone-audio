@@ -8,9 +8,10 @@ interface Props {
   description: string
   path?: string
   noindex?: boolean
+  notFound?: boolean
 }
 
-const { locale, title, description, path = '', noindex = false } = Astro.props
+const { locale, title, description, path = '', noindex = false, notFound = false } = Astro.props
 const site = Astro.site!
 const canonical = new URL(localePath(locale) + path, site).href
 const ogImage = new URL('/og.jpg', site).href
@@ -24,15 +25,12 @@ const jsonLd = {
   image: ogImage,
   applicationCategory: 'UtilitiesApplication',
   operatingSystem: 'macOS 13 or later',
+  processorRequirements: 'Apple silicon',
   inLanguage: locale,
   license: 'https://opensource.org/licenses/MIT',
   isAccessibleForFree: true,
   author: { '@type': 'Organization', name: 'productdevbook', url: 'https://productdevbook.com' },
-  codeRepository: 'https://github.com/productdevbook/iphone-audio',
-  offers: [
-    { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    { '@type': 'Offer', price: '4.99', priceCurrency: 'USD', name: 'Supporter' },
-  ],
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 }
 ---
 
@@ -43,29 +41,33 @@ const jsonLd = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(localePath(l) + path, site).href} />)}
-    <link rel="alternate" hreflang="x-default" href={new URL('/' + path, site).href} />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#ffffff" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:site_name" content="iPhone Audio" />
-    <meta property="og:locale" content={ogLocale[locale]} />
-    {locales.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={ogLocale[l]} />)}
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1280" />
-    <meta property="og:image:height" content="640" />
-    <meta property="og:image:alt" content="iPhone Audio" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={ogImage} />
     <meta name="apple-mobile-web-app-title" content="iPhone Audio" />
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    {!notFound && (
+      <>
+        <link rel="canonical" href={canonical} />
+        {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(localePath(l) + path, site).href} />)}
+        <link rel="alternate" hreflang="x-default" href={new URL('/' + path, site).href} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:site_name" content="iPhone Audio" />
+        <meta property="og:locale" content={ogLocale[locale]} />
+        {locales.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={ogLocale[l]} />)}
+        <meta property="og:image" content={ogImage} />
+        <meta property="og:image:width" content="1280" />
+        <meta property="og:image:height" content="640" />
+        <meta property="og:image:alt" content="iPhone Audio" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={ogImage} />
+        <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+      </>
+    )}
     {noindex && <meta name="robots" content="noindex" />}
   </head>
   <body class="min-h-dvh">

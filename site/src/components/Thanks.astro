@@ -23,7 +23,7 @@ const release = await latestRelease()
       <Image src={icon} alt="" width={128} height={128} densities={[1, 2]} loading="eager" class="mx-auto size-28 rounded-[22.5%] shadow-[0_24px_48px_-16px_rgba(0,0,0,0.35)]" />
       <h1 class="display mt-10 text-[48px] sm:text-[80px]">{t.thanks.title}</h1>
       <p class="mt-4 text-[19px] text-gray sm:text-[21px]">{t.thanks.text}</p>
-      <a href={release.download} class="mt-10 inline-block rounded-full bg-blue px-[22px] py-[11px] text-[17px] text-white transition hover:bg-[#0077ed]">
+      <a href={release.download} class="mt-10 inline-block rounded-full bg-blue px-[22px] py-[11px] text-[17px] text-white transition hover:bg-[#0074e8]">
         {t.thanks.cta}{release.version && ` ${release.version}`}
       </a>
       <p class="mt-6 text-[14px] text-gray">{t.thanks.later}</p>

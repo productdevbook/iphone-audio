@@ -28,16 +28,19 @@ async function load(): Promise<Release> {
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' }
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
     const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers })
-    if (!res.ok) return fallback
+    if (!res.ok) throw new Error(`GitHub latest release request failed (HTTP ${res.status})`)
     const data = await res.json()
-    const zip = data.assets?.find((a: { name: string }) => a.name.endsWith('.zip'))
+    const name = `iPhone-Audio-${data.tag_name}.zip`
+    const zip = data.assets?.find((a: { name: string }) => a.name === name)
+    if (!zip?.browser_download_url) throw new Error(`Missing GitHub release download for ${name}`)
     return {
       version: String(data.tag_name).replace(/^v/, ''),
       url: data.html_url,
-      download: zip?.browser_download_url ?? data.html_url,
+      download: zip.browser_download_url,
       date: data.published_at ? new Date(data.published_at) : null,
     }
-  } catch {
+  } catch (error) {
+    if (import.meta.env.PROD) throw error
     return fallback
   }
 }

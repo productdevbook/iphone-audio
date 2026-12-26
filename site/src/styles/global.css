@@ -4,7 +4,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
   --color-ink: #1d1d1f;
-  --color-gray: #86868b;
+  --color-gray: #76767b;
+  --color-gray-mist: #707075;
   --color-mist: #f5f5f7;
   --color-blue: #0071e3;
   --color-link: #0066cc;
@@ -56,6 +57,10 @@
     radial-gradient(90% 80% at 10% 100%, #c2185b 0%, transparent 50%),
     radial-gradient(100% 90% at 50% 0%, #1a237e 0%, transparent 60%),
     linear-gradient(160deg, #0d1b4d 0%, #4a148c 45%, #b33a6b 75%, #f08a4b 100%);
+}
+
+.wallpaper :is(.text-black\/40, .text-black\/45, .text-black\/55) {
+  color: rgb(0 0 0 / 0.62);
 }
 
 details summary::-webkit-details-marker {

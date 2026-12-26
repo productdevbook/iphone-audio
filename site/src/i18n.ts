@@ -15,8 +15,9 @@ const en = {
   meta: {
     title: 'iPhone Audio: Hear your iPhone on your Mac',
     description:
-      'A free menu bar app that plays your iPhone’s sound through your Mac’s headphones over a USB cable. Signed and notarized by Apple.',
+      'A free menu bar app that plays your iPhone’s sound through your Mac’s headphones over a USB cable. Signed with Developer ID and notarized by Apple.',
   },
+  notFound: { title: 'Page not found', text: 'This page does not exist.' },
   nav: { overview: 'Overview', setup: 'Setup', pricing: 'Pricing', faq: 'FAQ', download: 'Download' },
   hero: {
     name: 'iPhone Audio',
@@ -27,6 +28,7 @@ const en = {
     version: 'Version',
   },
   menu: {
+    date: 'Fri 9:41 AM',
     status: 'iPhone → MacBook Pro Speakers',
     note1: 'No microphone is used. The orange mic icon',
     note2: 'appears because macOS treats iPhone audio as input.',
@@ -102,8 +104,9 @@ const tr: Dict = {
   meta: {
     title: 'iPhone Audio: iPhone’unuzu Mac’inizde dinleyin',
     description:
-      'iPhone’unuzun sesini USB kablosuyla Mac’inizin kulaklığında çalan ücretsiz menü çubuğu uygulaması. Apple tarafından imzalı ve onaylı.',
+      'iPhone’unuzun sesini USB kablosuyla Mac’inizin kulaklığında çalan ücretsiz menü çubuğu uygulaması. Developer ID ile imzalanmış ve Apple tarafından onaylanmıştır.',
   },
+  notFound: { title: 'Sayfa bulunamadı', text: 'Böyle bir sayfa yok.' },
   nav: { overview: 'Genel Bakış', setup: 'Kurulum', pricing: 'Fiyat', faq: 'SSS', download: 'İndir' },
   hero: {
     name: 'iPhone Audio',
@@ -114,12 +117,13 @@ const tr: Dict = {
     version: 'Sürüm',
   },
   menu: {
+    date: 'Cum 09:41',
     status: 'iPhone → MacBook Pro Hoparlörleri',
-    note1: 'No microphone is used. The orange mic icon',
-    note2: 'appears because macOS treats iPhone audio as input.',
-    play: 'Play iPhone Audio',
-    login: 'Open at Login',
-    quit: 'Quit',
+    note1: 'Mikrofon kullanılmaz. Turuncu mikrofon simgesi,',
+    note2: 'macOS iPhone sesini giriş saydığı için görünür.',
+    play: 'iPhone Sesini Çal',
+    login: 'Oturum Açıldığında Aç',
+    quit: 'Çık',
   },
   intro:
     'iPhone elinizde. Kulaklık Mac’inizde. <strong>Tek bir kablo takın</strong>; iPhone’da çalan her şey Mac’ten gelsin. <strong>Müzik, video, oyun.</strong> Bluetooth eşleştirmesi yok. <strong>Telefona hiçbir şey kurulmaz.</strong>',
@@ -187,8 +191,9 @@ const de: Dict = {
   meta: {
     title: 'iPhone Audio: Dein iPhone auf deinem Mac hören',
     description:
-      'Eine kostenlose Menüleisten-App, die den Ton deines iPhone über ein USB-Kabel auf den Kopfhörern deines Mac abspielt. Von Apple signiert und notarisiert.',
+      'Eine kostenlose Menüleisten-App, die den Ton deines iPhone über ein USB-Kabel auf den Kopfhörern deines Mac abspielt. Mit einer Developer ID signiert und von Apple notarisiert.',
   },
+  notFound: { title: 'Seite nicht gefunden', text: 'Diese Seite existiert nicht.' },
   nav: { overview: 'Überblick', setup: 'Einrichtung', pricing: 'Preis', faq: 'FAQ', download: 'Laden' },
   hero: {
     name: 'iPhone Audio',
@@ -199,12 +204,13 @@ const de: Dict = {
     version: 'Version',
   },
   menu: {
-    status: 'iPhone → MacBook Pro Lautsprecher',
-    note1: 'No microphone is used. The orange mic icon',
-    note2: 'appears because macOS treats iPhone audio as input.',
-    play: 'Play iPhone Audio',
-    login: 'Open at Login',
-    quit: 'Quit',
+    date: 'Fr. 09:41',
+    status: 'iPhone → MacBook Pro-Lautsprecher',
+    note1: 'Das Mikrofon bleibt aus. Das orange Mikrofonsymbol',
+    note2: 'erscheint, weil macOS den iPhone-Ton als Eingabe erkennt.',
+    play: 'iPhone-Ton wiedergeben',
+    login: 'Bei der Anmeldung öffnen',
+    quit: 'Beenden',
   },
   intro:
     'Dein iPhone ist in deiner Hand. Deine Kopfhörer hängen am Mac. <strong>Ein Kabel anstecken</strong>, und alles, was das iPhone spielt, kommt aus dem Mac. <strong>Musik, Videos, Spiele.</strong> Kein Bluetooth-Koppeln. <strong>Nichts auf dem iPhone zu installieren.</strong>',
