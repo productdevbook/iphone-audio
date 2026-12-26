@@ -47,7 +47,7 @@
 
 @utility vibrant {
   background: rgb(246 246 246 / 0.72);
-  backdrop-filter: saturate(180%) blur(30px);
+  /* The previous production CSS applied the blur only in WebKit. */
   -webkit-backdrop-filter: saturate(180%) blur(30px);
 }
 
@@ -59,13 +59,22 @@
     linear-gradient(160deg, #0d1b4d 0%, #4a148c 45%, #b33a6b 75%, #f08a4b 100%);
 }
 
-.wallpaper :is(.text-black\/40, .text-black\/45, .text-black\/55) {
-  color: rgb(0 0 0 / 0.62);
-}
-
 details summary::-webkit-details-marker {
   display: none;
 }
 details[open] .chev {
   transform: rotate(180deg);
+}
+
+.menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.3em 0.6em 0.3em 2em;
+}
+
+.check {
+  position: absolute;
+  top: 0.3em;
+  left: 0.6em;
 }

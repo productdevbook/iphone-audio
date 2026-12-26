@@ -2,20 +2,33 @@
   "name": "iphone-audio-site",
   "private": true,
   "type": "module",
+  "imports": {
+    "#app/*": "./app/*",
+    "#shared/*": "./shared/*"
+  },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro check && astro build",
-    "preview": "astro preview"
+    "dev": "hamur dev",
+    "build": "hamur build --typecheck && bun scripts/dist.ts",
+    "preview": "hamur preview",
+    "typecheck": "hamur typecheck",
+    "postinstall": "hamur typegen"
   },
   "dependencies": {
-    "@astrojs/sitemap": "3.7.4",
-    "@tailwindcss/vite": "4.3.3",
-    "astro": "7.3.5",
-    "sharp": "0.35.5",
-    "tailwindcss": "4.3.3"
+    "@hamur/adapter-react": "0.8.1",
+    "@hamur/image": "0.8.1",
+    "hamur": "0.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
+    "@hamur/tailwind": "0.8.1",
+    "@tailwindcss/node": "4.3.5",
+    "@tailwindcss/oxide": "4.3.5",
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "bun": "1.5.0",
+    "tailwindcss": "4.3.5",
     "typescript": "^6"
   }
 }

@@ -1,6 +1,5 @@
-const REPO = 'productdevbook/iphone-audio'
-
-export const repoUrl = `https://github.com/${REPO}`
+import { defineHandler } from 'hamur/server'
+import { REPO, repoUrl } from '#shared/links.ts'
 
 export interface Release {
   version: string
@@ -45,4 +44,7 @@ async function load(): Promise<Release> {
   }
 }
 
-export const checkoutUrl = 'https://buy.polar.sh/polar_cl_jbsTpfuUM5PW6XwZUnT2hqpOsb0kULROszluK1Znrpn'
+export const getRelease = defineHandler({
+  method: 'GET',
+  handler: latestRelease,
+})
