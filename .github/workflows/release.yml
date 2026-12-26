@@ -15,6 +15,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate release tag
+        run: |
+          if [[ ! $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Expected a release tag like v1.0 or v1.0.1"
+            exit 1
+          fi
+          V=${GITHUB_REF_NAME#v}
+          [[ $V == *.*.* ]] || V+=.0
+          plutil -replace CFBundleShortVersionString -string "$V" Info.plist
+
       - name: Import Developer ID certificate
         env:
           P12: ${{ secrets.MACOS_CERT_P12 }}
@@ -35,8 +45,6 @@ jobs:
           SIGN_ID: "Developer ID Application: Mehmet Kalayci (QPH96J479A)"
           RELEASE: "1"
         run: |
-          V=${GITHUB_REF_NAME#v}
-          plutil -replace CFBundleShortVersionString -string "$V" Info.plist
           plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" Info.plist
           ./build.sh
           codesign --verify --strict --verbose=2 "build/iPhone Audio.app"
@@ -59,9 +67,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           .github/scripts/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > build/notes.md
-          gh release create "$GITHUB_REF_NAME" "build/iPhone-Audio-${GITHUB_REF_NAME}.zip" --title "iPhone Audio ${GITHUB_REF_NAME}" --notes-file build/notes.md
+          cp "build/iPhone-Audio-${GITHUB_REF_NAME}.zip" build/iPhone-Audio.zip
+          gh release create "$GITHUB_REF_NAME" "build/iPhone-Audio-${GITHUB_REF_NAME}.zip" build/iPhone-Audio.zip --title "iPhone Audio ${GITHUB_REF_NAME}" --notes-file build/notes.md
 
+  website:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Rebuild website
         env:
           HOOK: ${{ secrets.PAGES_DEPLOY_HOOK }}
-        run: curl -fsS -X POST "$HOOK" > /dev/null
+        run: curl -fsS --max-time 30 -X POST "$HOOK" > /dev/null
+
+      - name: Verify live download
+        run: |
+          SITE=https://iphone-audio.productdevbook.com
+          ZIP="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/iPhone-Audio-${GITHUB_REF_NAME}.zip"
+          while (( SECONDS < 600 )); do
+            if HTML=$(curl -fsS --max-time 15 "$SITE/") && grep -Fq "href=\"$ZIP\"" <<< "$HTML"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Timed out waiting for $SITE to link to $ZIP"
+          exit 1
