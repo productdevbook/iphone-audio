@@ -10,6 +10,8 @@
 "Waiting for iPhone" = "Waiting for iPhone";
 "Off" = "Off";
 "iPhone not connected" = "iPhone not connected";
+"More than one iPhone audio device is connected" = "More than one iPhone audio device is connected";
+"Waiting for %@" = "Waiting for %@";
 "iPhone is sharing internet over USB" = "iPhone is sharing internet over USB";
 "iPhone audio is not enabled" = "iPhone audio is not enabled";
 "Microphone access restricted" = "Microphone access restricted";
@@ -20,6 +22,13 @@
 "Play iPhone Audio" = "Play iPhone Audio";
 "Allow Microphone Access…" = "Allow Microphone Access…";
 "Enable iPhone Audio…" = "Enable iPhone Audio…";
+"iPhone Volume" = "iPhone Volume";
+"%d%%" = "%d%%";
+"Input Level" = "Input Level";
+"Output" = "Output";
+"Follow Mac Output" = "Follow Mac Output";
+"%@ (Unavailable)" = "%@ (Unavailable)";
+"Open Audio MIDI Setup on Connection" = "Open Audio MIDI Setup on Connection";
 "Turning on iPhone audio will stop internet sharing over USB" = "Turning on iPhone audio will stop internet sharing over USB";
 "To stay online, first connect your Mac to your iPhone’s Personal Hotspot over Wi-Fi." = "To stay online, first connect your Mac to your iPhone’s Personal Hotspot over Wi-Fi.";
 "Cancel" = "Cancel";
@@ -28,12 +37,9 @@
 "Open at Login" = "Open at Login";
 "Quit" = "Quit";
 "Turn on iPhone audio" = "Turn on iPhone audio";
-"Click the highlighted **Enable** button." = "Click the highlighted **Enable** button.";
 "In Audio MIDI Setup, click **Enable** under your iPhone on the left." = "In Audio MIDI Setup, click **Enable** under your iPhone on the left.";
-"Point It Out for Me" = "Point It Out for Me";
-"Needs Accessibility access so the button can be found on screen." = "Needs Accessibility access so the button can be found on screen.";
+"Unlock your iPhone and make sure it trusts this Mac." = "Unlock your iPhone and make sure it trusts this Mac.";
 "This closes on its own once audio is on." = "This closes on its own once audio is on.";
 "0 in / 2 out" = "0 in / 2 out";
 "Your iPhone" = "Your iPhone";
 "Enable" = "Enable";
-"Click Enable" = "Click Enable";

@@ -10,6 +10,8 @@
 "Waiting for iPhone" = "iPhone bekleniyor";
 "Off" = "Kapalı";
 "iPhone not connected" = "iPhone bağlı değil";
+"More than one iPhone audio device is connected" = "Birden fazla iPhone ses aygıtı bağlı";
+"Waiting for %@" = "%@ bekleniyor";
 "iPhone is sharing internet over USB" = "iPhone, internet bağlantısını USB üzerinden paylaşıyor";
 "iPhone audio is not enabled" = "iPhone sesi etkin değil";
 "Microphone access restricted" = "Mikrofon erişimi kısıtlı";
@@ -20,6 +22,13 @@
 "Play iPhone Audio" = "iPhone Sesini Çal";
 "Allow Microphone Access…" = "Mikrofon Erişimine İzin Ver…";
 "Enable iPhone Audio…" = "iPhone Sesini Etkinleştir…";
+"iPhone Volume" = "iPhone Ses Düzeyi";
+"%d%%" = "%%%d";
+"Input Level" = "Giriş Düzeyi";
+"Output" = "Çıkış";
+"Follow Mac Output" = "Mac’in Çıkışını Kullan";
+"%@ (Unavailable)" = "%@ (Kullanılamıyor)";
+"Open Audio MIDI Setup on Connection" = "Bağlanınca Audio MIDI Ayarları’nı Aç";
 "Turning on iPhone audio will stop internet sharing over USB" = "iPhone sesini açtığınızda USB üzerinden paylaşılan internet bağlantısı kesilir";
 "To stay online, first connect your Mac to your iPhone’s Personal Hotspot over Wi-Fi." = "İnternet bağlantınızı korumak için önce Mac’inizi Wi-Fi üzerinden iPhone’unuzun Kişisel Erişim Noktası’na bağlayın.";
 "Cancel" = "Vazgeç";
@@ -28,12 +37,9 @@
 "Open at Login" = "Oturum Açıldığında Aç";
 "Quit" = "Çık";
 "Turn on iPhone audio" = "iPhone sesini açın";
-"Click the highlighted **Enable** button." = "Vurgulanan **Etkinleştir** düğmesini tıklayın.";
 "In Audio MIDI Setup, click **Enable** under your iPhone on the left." = "Audio MIDI Ayarları’nda solda iPhone’unuzun altındaki **Etkinleştir** düğmesini tıklayın.";
-"Point It Out for Me" = "Düğmeyi Göster";
-"Needs Accessibility access so the button can be found on screen." = "Düğmeyi bulmak için Erişilebilirlik izni gerekir.";
+"Unlock your iPhone and make sure it trusts this Mac." = "iPhone’un kilidini açın ve bu Mac’e güvendiğinden emin olun.";
 "This closes on its own once audio is on." = "Ses açılınca bu pencere kapanır.";
 "0 in / 2 out" = "0 giriş / 2 çıkış";
 "Your iPhone" = "iPhone’unuz";
 "Enable" = "Etkinleştir";
-"Click Enable" = "Etkinleştir’i tıklayın";

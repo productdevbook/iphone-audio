@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import AudioToolbox
 import Cocoa
 import CoreAudio
 import IOKit
@@ -17,7 +18,7 @@ import os
 
 // MARK: - Core Audio devices
 
-struct AudioDevice {
+struct AudioDevice: Hashable {
     let id: AudioDeviceID
     let uid: String
     let name: String
@@ -27,19 +28,21 @@ struct AudioDevice {
 }
 
 enum CoreAudioDevices {
-    static func all() -> [AudioDevice] {
+    static func all() -> [AudioDevice]? {
         var addr = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr else { return [] }
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr else { return nil }
+        guard size > 0 else { return [] }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &ids) == noErr else { return nil }
         return ids.compactMap { id in
             guard let name = string(id, kAudioObjectPropertyName),
                   let uid = string(id, kAudioDevicePropertyDeviceUID) else { return nil }
+            let alive = integer(id, kAudioDevicePropertyDeviceIsAlive) == 1
             return AudioDevice(id: id, uid: uid, name: name,
-                               inputs: channels(id, kAudioObjectPropertyScopeInput),
-                               outputs: channels(id, kAudioObjectPropertyScopeOutput),
-                               isUSB: transportType(id) == kAudioDeviceTransportTypeUSB)
+                               inputs: alive ? channels(id, kAudioObjectPropertyScopeInput) : 0,
+                               outputs: alive ? channels(id, kAudioObjectPropertyScopeOutput) : 0,
+                               isUSB: integer(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeUSB)
         }
     }
 
@@ -49,6 +52,11 @@ enum CoreAudioDevices {
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &id)
         return status == noErr && id != 0 ? id : nil
+    }
+
+    static func isAvailable(_ device: AudioDevice) -> Bool {
+        integer(device.id, kAudioDevicePropertyDeviceIsAlive) == 1
+            && string(device.id, kAudioDevicePropertyDeviceUID) == device.uid
     }
 
     /// Called when a device is added or removed, or the default output changes.
@@ -75,8 +83,8 @@ enum CoreAudioDevices {
         return value.takeRetainedValue() as String
     }
 
-    private static func transportType(_ id: AudioObjectID) -> UInt32 {
-        var addr = address(kAudioDevicePropertyTransportType)
+    private static func integer(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+        var addr = address(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         return AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr ? value : 0
@@ -252,6 +260,36 @@ final class RingBuffer {
     }
 }
 
+final class InputMeter {
+    private let peak = OSAllocatedUnfairLock<Float?>(initialState: nil)
+
+    func setEnabled(_ enabled: Bool) {
+        peak.withLock { $0 = enabled ? 0 : nil }
+    }
+
+    func measure(_ buffer: AVAudioPCMBuffer) {
+        _ = peak.withLockIfAvailable { value in
+            guard var maximum = value, let samples = buffer.floatChannelData else { return }
+            let frames = Int(buffer.frameLength)
+            let stride = buffer.stride
+            for c in 0..<Int(buffer.format.channelCount) {
+                for i in 0..<frames {
+                    maximum = max(maximum, abs(samples[c][i * stride]))
+                }
+            }
+            value = maximum
+        }
+    }
+
+    func takePeak() -> Float {
+        peak.withLock { value in
+            guard let maximum = value else { return 0 }
+            value = 0
+            return maximum
+        }
+    }
+}
+
 // MARK: - Audio router
 
 struct RouterError: LocalizedError {
@@ -264,11 +302,27 @@ final class AudioRouter {
     private var observers: [NSObjectProtocol] = []
     private(set) var inputID: AudioDeviceID?
     private(set) var outputID: AudioDeviceID?
+    private(set) var meter = InputMeter()
+    var metering = false {
+        didSet { meter.setEnabled(metering) }
+    }
     var onConfigurationChange: (() -> Void)?
 
     var isRunning: Bool { inputEngine?.isRunning == true && outputEngine?.isRunning == true }
 
-    func start(input: AudioDeviceID, output: AudioDeviceID) throws {
+    var hasSelectedOutput: Bool {
+        guard let unit = outputEngine?.outputNode.audioUnit, let outputID else { return false }
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                    &id, &size) == noErr && id == outputID
+    }
+
+    func setVolume(_ percent: Int) {
+        outputEngine?.mainMixerNode.outputVolume = Float(percent) / 100
+    }
+
+    func start(input: AudioDeviceID, output: AudioDevice, volume: Int) throws {
         stop()
         let inE = AVAudioEngine()
         let outE = AVAudioEngine()
@@ -287,14 +341,19 @@ final class AudioRouter {
                 throw RouterError(errorDescription: String(localized: "Unsupported iPhone audio format"))
             }
             let outNode = outE.outputNode
-            try setDevice(outNode.audioUnit, output, String(localized: "Couldn't select the output device"))
+            try setDevice(outNode.audioUnit, output.id, String(localized: "Couldn't select the output device"))
             let outputFormat = outNode.outputFormat(forBus: 0)
             guard outputFormat.sampleRate > 0, outputFormat.channelCount > 0 else {
                 throw RouterError(errorDescription: String(localized: "Audio output unavailable"))
             }
 
             ring = RingBuffer(channelCount: Int(format.channelCount), sampleRate: format.sampleRate)
-            inNode.installTap(onBus: 0, bufferSize: 512, format: format) { buffer, _ in ring.write(buffer) }
+            meter = InputMeter()
+            meter.setEnabled(metering)
+            inNode.installTap(onBus: 0, bufferSize: 512, format: format) { [meter] buffer, _ in
+                ring.write(buffer)
+                meter.measure(buffer)
+            }
 
             let source = AVAudioSourceNode(format: sourceFormat) { _, _, frameCount, list in
                 ring.read(into: UnsafeMutableAudioBufferListPointer(list), frames: Int(frameCount))
@@ -307,17 +366,22 @@ final class AudioRouter {
             inE.prepare()
             inputEngine = inE
             outputEngine = outE
+            outputID = output.id
+            setVolume(volume)
             observers = [inE, outE].map { engine in
                 NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
                                                        object: engine, queue: nil) { [weak self] _ in
                     DispatchQueue.main.async { [weak self] in
-                        guard let self, self.inputID != nil, !self.isRunning else { return }
+                        guard let self, self.inputID != nil, !self.isRunning || !self.hasSelectedOutput else { return }
                         self.stop()
                         self.onConfigurationChange?()
                     }
                 }
             }
             try outE.start()
+            guard hasSelectedOutput, CoreAudioDevices.isAvailable(output) else {
+                throw RouterError(errorDescription: String(localized: "Couldn't select the output device"))
+            }
             try inE.start()
         } catch {
             stop()
@@ -325,15 +389,14 @@ final class AudioRouter {
         }
 
         inputID = input
-        outputID = output
     }
 
     func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        outputEngine?.stop()
         inputEngine?.inputNode.removeTap(onBus: 0)
         inputEngine?.stop()
-        outputEngine?.stop()
         inputEngine = nil
         outputEngine = nil
         inputID = nil
@@ -354,10 +417,19 @@ final class AudioRouter {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum EnablePrompt { case pending, shown, confirmedWhileSharing }
 
+    private struct FailedStart {
+        let inputID: AudioDeviceID
+        let outputID: AudioDeviceID
+        let devices: Set<AudioDevice>
+        let message: String
+        let delay: TimeInterval
+        let retryAt: DispatchTime
+    }
+
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let router = AudioRouter()
     private let defaults = UserDefaults.standard
-    private var lastError: String?
+    private var failedStart: FailedStart?
     private var setupError: String?
     private var setupRequest: UUID?
     private let hint = EnableHint()
@@ -368,56 +440,103 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { defaults.set(newValue, forKey: "enabled") }
     }
 
+    private var automaticSetup: Bool {
+        get { defaults.object(forKey: "automaticSetup") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "automaticSetup") }
+    }
+
+    private var volume: Int {
+        get { min(100, max(0, defaults.object(forKey: "volume") as? Int ?? 100)) }
+        set {
+            defaults.set(newValue, forKey: "volume")
+            router.setVolume(newValue)
+        }
+    }
+
+    private var outputUID: String? { defaults.string(forKey: "outputUID") }
+    private var outputName: String? { defaults.string(forKey: "outputName") ?? outputUID }
+
+    private let statusLine = NSMenuItem()
+    private let waitingLine = NSMenuItem()
+    private let micLine = NSMenuItem()
+    private let explanationLine = NSMenuItem()
+    private lazy var playItem = item(String(localized: "Play iPhone Audio"), #selector(toggleEnabled))
+    private lazy var permissionItem = item(String(localized: "Allow Microphone Access…"), #selector(allowMicrophoneAccess))
+    private lazy var enableItem = item(String(localized: "Enable iPhone Audio…"), #selector(enableIPhoneAudio))
+    private lazy var setupItem = item(String(localized: "Open Audio MIDI Setup on Connection"), #selector(toggleAutomaticSetup))
+    private lazy var loginItem = item(String(localized: "Open at Login"), #selector(toggleLoginItem))
+    private lazy var controls = AudioMenuView(volume: volume)
+    private let outputMenu = NSMenu(title: String(localized: "Output"))
+    private var meterTimer: Timer?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
+        outputMenu.autoenablesItems = false
         statusItem.menu = menu
         router.onConfigurationChange = { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.sync() }
         }
         let listening = CoreAudioDevices.onChange { [weak self] in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.sync() }
+            guard let self else { return }
+            if router.inputID != nil { sync() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.sync() }
         }
         // Plugging in the iPhone doesn't always add an audio device, so check USB periodically.
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self, !listening || !router.isRunning || !USBDevices.appleMobileConnected() else { return }
-            sync()
-        }
+        let timer = Timer(timeInterval: listening ? 2 : 1, repeats: true) { [weak self] _ in self?.sync() }
+        RunLoop.main.add(timer, forMode: .default)
+        RunLoop.main.add(timer, forMode: .eventTracking)
         sync()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        meterTimer?.invalidate()
         router.stop()
     }
 
     // MARK: State
 
-    private func resolveInput(_ devices: [AudioDevice]) -> AudioDevice? {
-        // The Continuity microphone can carry the iPhone's name too; only take the USB audio device.
-        let usb = devices.filter { $0.isUSB && $0.inputs > 0 }
-        return usb.first { $0.name.localizedCaseInsensitiveContains("iPhone") }
-            ?? usb.first { $0.name.localizedCaseInsensitiveContains("iPad") }
+    private func matchingInputs(_ devices: [AudioDevice]) -> [AudioDevice] {
+        devices.filter {
+            $0.isUSB && $0.inputs > 0 && ($0.name.localizedCaseInsensitiveContains("iPhone")
+                || $0.name.localizedCaseInsensitiveContains("iPad"))
+        }
     }
 
     private func resolveOutput(_ devices: [AudioDevice]) -> AudioDevice? {
+        if let outputUID {
+            let device = devices.first { $0.uid == outputUID && $0.outputs > 0 }
+            if let device, device.name != outputName { defaults.set(device.name, forKey: "outputName") }
+            return device
+        }
         let id = CoreAudioDevices.defaultOutput()
         return devices.first { $0.id == id && $0.outputs > 0 }
     }
 
+    private func stopPlayback() {
+        failedStart = nil
+        router.stop()
+    }
+
     private func sync() {
-        defer { updateIcon() }
-        lastError = nil
-        guard enabled, USBDevices.appleMobileConnected() else {
-            router.stop()
+        let connected = enabled && USBDevices.appleMobileConnected()
+        guard let devices = (connected || meterTimer != nil) ? CoreAudioDevices.all() : [] else { return }
+        defer {
+            updateIcon()
+            if meterTimer != nil { refreshMenu(devices, iPhoneOnUSB: connected) }
+        }
+        guard connected else {
+            stopPlayback()
             setupRequest = nil
             setupError = nil
             enablePrompt = .pending
             hint.hide()
             return
         }
-        let devices = CoreAudioDevices.all()
-        guard let input = resolveInput(devices) else {
-            router.stop()
+        let inputs = matchingInputs(devices)
+        if inputs.isEmpty {
+            stopPlayback()
             // Enabling Inter-Device Audio Mode in Audio MIDI Setup disables USB tethering.
             if USBDevices.isSharingInternet() {
                 if enablePrompt == .shown {
@@ -428,7 +547,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             if enablePrompt == .confirmedWhileSharing { enablePrompt = .shown }
-            if enablePrompt == .pending && setupError == nil { openAudioMIDISetup() }
+            if automaticSetup && enablePrompt == .pending && setupError == nil {
+                openAudioMIDISetup(automatic: true)
+            }
             return
         }
         setupError = nil
@@ -436,26 +557,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hint.hide()
             AudioMIDISetup.hide()
         }
-        guard let output = resolveOutput(devices) else {
-            router.stop()
+        guard inputs.count == 1, let input = inputs.first, let output = resolveOutput(devices) else {
+            stopPlayback()
             return
         }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
-            if router.isRunning && router.inputID == input.id && router.outputID == output.id { return }
+            if router.isRunning && router.inputID == input.id && router.outputID == output.id && router.hasSelectedOutput { return }
         case .notDetermined:
-            router.stop()
-            AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { self.sync() } }
+            stopPlayback()
+            if automaticSetup { allowMicrophoneAccess() }
             return
         default:
-            router.stop()
+            stopPlayback()
             return
         }
 
+        // Only failed starts back off. A previously running route can restart immediately.
+        var delay: TimeInterval = 2
+        if let failure = failedStart, failure.inputID == input.id, failure.outputID == output.id,
+           failure.devices == Set(devices) {
+            guard DispatchTime.now() >= failure.retryAt else { return }
+            delay = min(failure.delay * 2, 30)
+        }
         do {
-            try router.start(input: input.id, output: output.id)
+            try router.start(input: input.id, output: output, volume: volume)
+            failedStart = nil
         } catch {
-            lastError = error.localizedDescription
+            failedStart = FailedStart(inputID: input.id, outputID: output.id, devices: Set(devices),
+                                      message: error.localizedDescription, delay: delay, retryAt: .now() + delay)
         }
     }
 
@@ -479,66 +609,148 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let devices = CoreAudioDevices.all()
-        let iPhoneOnUSB = USBDevices.appleMobileConnected()
-        let input = iPhoneOnUSB ? resolveInput(devices) : nil
+        if menu.numberOfItems == 0 {
+            micLine.title = String(localized: "No microphone is used. The orange mic icon")
+            explanationLine.title = String(localized: "appears because macOS treats iPhone audio as input.")
+            for line in [statusLine, waitingLine, micLine, explanationLine] {
+                line.isEnabled = false
+                menu.addItem(line)
+            }
+            menu.addItem(.separator())
+            menu.addItem(playItem)
+            menu.addItem(permissionItem)
+            menu.addItem(enableItem)
+            let audio = NSMenuItem()
+            controls.onVolumeChange = { [weak self] in self?.volume = $0 }
+            audio.view = controls
+            menu.addItem(audio)
+            let output = NSMenuItem(title: outputMenu.title, action: nil, keyEquivalent: "")
+            output.submenu = outputMenu
+            menu.addItem(output)
+            menu.addItem(.separator())
+            menu.addItem(setupItem)
+            menu.addItem(loginItem)
+            menu.addItem(item(String(localized: "Quit"), #selector(quit), key: "q"))
+        }
+        guard let devices = CoreAudioDevices.all() else { return }
+        refreshMenu(devices, iPhoneOnUSB: USBDevices.appleMobileConnected())
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        meterTimer?.invalidate()
+        router.metering = true
+        controls.setLevel(0)
+        let interval = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.3 : 0.125
+        let timer = Timer(timeInterval: interval, target: self, selector: #selector(updateLevel(_:)), userInfo: nil, repeats: true)
+        meterTimer = timer
+        RunLoop.main.add(timer, forMode: .eventTracking)
+    }
+
+    @objc private func updateLevel(_ timer: Timer) {
+        controls.setLevel(router.isRunning ? router.meter.takePeak() : 0)
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        meterTimer?.invalidate()
+        meterTimer = nil
+        router.metering = false
+    }
+
+    private func refreshMenu(_ devices: [AudioDevice], iPhoneOnUSB: Bool) {
+        let inputs = iPhoneOnUSB ? matchingInputs(devices) : []
         let output = resolveOutput(devices)
         let authorization = AVCaptureDevice.authorizationStatus(for: .audio)
-        let playing = enabled && router.isRunning && input != nil && output != nil && authorization == .authorized
+        let playing = enabled && inputs.count == 1 && router.isRunning && router.hasSelectedOutput
+            && router.inputID == inputs.first?.id && router.outputID == output?.id && authorization == .authorized
 
+        let waiting = outputName.map { name in String(localized: "Waiting for \(name)") }
         let status: String
         if !enabled {
             status = String(localized: "Off")
         } else if !iPhoneOnUSB {
             status = String(localized: "iPhone not connected")
-        } else if input == nil && USBDevices.isSharingInternet() {
+        } else if inputs.count > 1 {
+            status = String(localized: "More than one iPhone audio device is connected")
+        } else if inputs.isEmpty && USBDevices.isSharingInternet() {
             status = String(localized: "iPhone is sharing internet over USB")
-        } else if input == nil {
+        } else if inputs.isEmpty {
             status = setupError ?? String(localized: "iPhone audio is not enabled")
         } else if output == nil {
-            status = String(localized: "Audio output unavailable")
+            status = waiting ?? String(localized: "Audio output unavailable")
         } else if authorization == .restricted {
             status = String(localized: "Microphone access restricted")
         } else if authorization != .authorized {
             status = String(localized: "Microphone access needed")
-        } else if playing, let input, let output {
+        } else if playing, let input = inputs.first, let output {
             status = "\(input.name) → \(output.name)"
         } else {
-            status = lastError ?? String(localized: "Waiting for iPhone audio")
+            status = failedStart?.message ?? String(localized: "Waiting for iPhone audio")
         }
-        addInfo(status, to: menu)
-        if playing {
-            // macOS shows the mic icon for any audio input; tell the user what is actually read.
-            addInfo(String(localized: "No microphone is used. The orange mic icon"), to: menu)
-            addInfo(String(localized: "appears because macOS treats iPhone audio as input."), to: menu)
-        }
-        menu.addItem(.separator())
-
-        let toggle = item(String(localized: "Play iPhone Audio"), #selector(toggleEnabled))
-        toggle.state = enabled ? .on : .off
-        menu.addItem(toggle)
-
-        if enabled && input != nil && output != nil && authorization == .denied {
-            menu.addItem(item(String(localized: "Allow Microphone Access…"), #selector(openMicSettings)))
-        }
-        if enabled && iPhoneOnUSB && input == nil {
-            menu.addItem(item(String(localized: "Enable iPhone Audio…"), #selector(enableIPhoneAudio)))
-        }
-        menu.addItem(.separator())
+        statusLine.title = status
+        waitingLine.title = waiting ?? ""
+        waitingLine.isHidden = !enabled || output != nil || waiting == nil || inputs.count == 1
+        micLine.isHidden = !playing
+        explanationLine.isHidden = !playing
+        playItem.state = enabled ? .on : .off
+        let canRequest = authorization == .denied || (authorization == .notDetermined && !automaticSetup)
+        permissionItem.isHidden = !(enabled && inputs.count == 1 && output != nil && canRequest)
+        enableItem.isHidden = !(enabled && iPhoneOnUSB && inputs.isEmpty)
+        setupItem.state = automaticSetup ? .on : .off
+        refreshOutputs(devices)
 
         let service = SMAppService.mainApp.status
-        let title = service == .requiresApproval ? String(localized: "Approve Open at Login…") : String(localized: "Open at Login")
-        let login = item(title, #selector(toggleLoginItem))
-        login.state = service == .enabled ? .on : .off
-        menu.addItem(login)
-        menu.addItem(item(String(localized: "Quit"), #selector(quit), key: "q"))
+        loginItem.title = service == .requiresApproval ? String(localized: "Approve Open at Login…") : String(localized: "Open at Login")
+        loginItem.state = service == .enabled ? .on : .off
     }
 
-    private func addInfo(_ title: String, to menu: NSMenu) {
-        let info = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        info.isEnabled = false
-        menu.addItem(info)
+    private struct OutputOption: Equatable {
+        let uid: String?
+        let title: String
+        let available: Bool
+    }
+
+    private var listedOutputs: [OutputOption] = []
+
+    private func refreshOutputs(_ devices: [AudioDevice]) {
+        let selected = outputUID
+        var options = [OutputOption(uid: nil, title: String(localized: "Follow Mac Output"), available: true)]
+        let outputs = devices.filter { $0.outputs > 0 }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        for output in outputs {
+            options.append(OutputOption(uid: output.uid, title: output.name, available: true))
+        }
+        if let selected, let name = outputName, !outputs.contains(where: { $0.uid == selected }) {
+            options.append(OutputOption(uid: selected, title: String(localized: "\(name) (Unavailable)"), available: false))
+        }
+        if listedOutputs != options || outputMenu.numberOfItems != options.count {
+            outputMenu.removeAllItems()
+            for option in options {
+                let choice = item(option.title, #selector(selectOutput(_:)))
+                choice.representedObject = option.uid
+                choice.isEnabled = option.available
+                outputMenu.addItem(choice)
+            }
+            listedOutputs = options
+        }
+        for choice in outputMenu.items {
+            choice.state = (choice.representedObject as? String) == selected ? .on : .off
+        }
+    }
+
+    @objc private func selectOutput(_ sender: NSMenuItem) {
+        failedStart = nil
+        if let uid = sender.representedObject as? String {
+            defaults.set(uid, forKey: "outputUID")
+            defaults.set(sender.title, forKey: "outputName")
+        } else {
+            defaults.removeObject(forKey: "outputUID")
+            defaults.removeObject(forKey: "outputName")
+        }
+        sync()
+    }
+
+    @objc private func toggleAutomaticSetup() {
+        automaticSetup.toggle()
+        sync()
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -549,12 +761,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleEnabled() {
         enabled.toggle()
+        failedStart = nil
         sync()
     }
 
     @objc private func enableIPhoneAudio() {
         guard enabled, USBDevices.appleMobileConnected(),
-              resolveInput(CoreAudioDevices.all()) == nil else { return }
+              let devices = CoreAudioDevices.all(), matchingInputs(devices).isEmpty else { return }
         openAudioMIDISetup(sharingInternet: USBDevices.isSharingInternet())
     }
 
@@ -574,14 +787,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    private func openAudioMIDISetup(sharingInternet: Bool = false) {
+    private func openAudioMIDISetup(automatic: Bool = false, sharingInternet: Bool = false) {
         guard setupRequest == nil else { return }
         let request = UUID()
         setupRequest = request
         if sharingInternet {
             let confirmed = confirmDisconnectingInternet()
             guard setupRequest == request else { return }
-            guard confirmed, enabled, USBDevices.appleMobileConnected(), resolveInput(CoreAudioDevices.all()) == nil else {
+            guard confirmed, enabled, USBDevices.appleMobileConnected(),
+                  let devices = CoreAudioDevices.all(), matchingInputs(devices).isEmpty else {
                 setupRequest = nil
                 return
             }
@@ -591,7 +805,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setupRequest = nil
             setupError = error
             guard error == nil, enabled, USBDevices.appleMobileConnected() else { return }
-            if resolveInput(CoreAudioDevices.all()) == nil {
+            if automatic && !automaticSetup {
+                AudioMIDISetup.hide()
+                return
+            }
+            guard let devices = CoreAudioDevices.all() else { return }
+            if matchingInputs(devices).isEmpty {
                 guard sharingInternet || !USBDevices.isSharingInternet() else {
                     AudioMIDISetup.hide()
                     return
@@ -618,8 +837,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func openMicSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    @objc private func allowMicrophoneAccess() {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { self.sync() } }
+        case .denied:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+        default: break
+        }
     }
 
     @objc private func quit() {

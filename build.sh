@@ -6,14 +6,14 @@
 #
 # Builds the iPhone Audio menu bar app and installs it to ~/Applications.
 # Signs with a stable identity (Apple Development); with ad-hoc signing macOS drops the
-# microphone and Accessibility permissions after every build.
+# microphone permission after every build.
 set -e
 cd "$(dirname "$0")"
 APP="build/iPhone Audio.app"
 SIGN_IDS=(${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2}' | sort -u)})
 rm -rf build
 mkdir -p "$APP/Contents/MacOS"
-swiftc -O -swift-version 5 -target arm64-apple-macos13.0 main.swift Hint.swift -o "$APP/Contents/MacOS/iPhoneSes"
+swiftc -O -swift-version 5 -target arm64-apple-macos13.0 main.swift Hint.swift MenuViews.swift -o "$APP/Contents/MacOS/iPhoneSes"
 cp Info.plist "$APP/Contents/Info.plist"
 # assets/icon-1024.png → AppIcon.icns
 ICONSET=build/AppIcon.iconset
